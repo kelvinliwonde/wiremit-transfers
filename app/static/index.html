@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wiremit Transfers</title>
+<!-- One self-contained page (no internet needed): it only talks to this API. -->
+<style>
+  :root { --green: #2e9d4a; --ink: #1d2733; --muted: #5d6b7a; --line: #dfe5ec; --bg: #f5f7fa; --bad: #c0392b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  header { background: #fff; border-bottom: 3px solid var(--green); padding: 14px 20px; display: flex; align-items: center; gap: 12px; }
+  header h1 { font-size: 20px; margin: 0; }
+  #health { margin-left: auto; font-size: 13px; padding: 4px 10px; border-radius: 99px; background: #eee; }
+  #health.ok { background: #e3f5e8; color: var(--green); }
+  #health.down { background: #fbe4e1; color: var(--bad); }
+  main { max-width: 960px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: 1fr; }
+  @media (min-width: 820px) { main { grid-template-columns: 320px 1fr; } }
+  section { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  input, select { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+  button { cursor: pointer; border: 0; border-radius: 6px; padding: 9px 14px; font: inherit; font-weight: 600; background: var(--green); color: #fff; }
+  button.small { padding: 4px 10px; font-size: 13px; background: #fff; color: var(--bad); border: 1px solid var(--bad); }
+  .row { display: flex; gap: 8px; align-items: end; }
+  .row > div { flex: 1; }
+  .msg { margin-top: 12px; padding: 10px; border-radius: 6px; font-size: 14px; display: none; }
+  .msg.good { display: block; background: #e3f5e8; }
+  .msg.bad { display: block; background: #fbe4e1; color: var(--bad); }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .status { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 99px; }
+  .PENDING { background: #fff4d6; color: #8a6100; } .PAID { background: #e3f5e8; color: var(--green); }
+  .FAILED { background: #fbe4e1; color: var(--bad); } .CANCELLED { background: #eceff3; color: var(--muted); }
+  .empty { color: var(--muted); padding: 12px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Wiremit Transfers</h1>
+  <span id="health">checking…</span>
+</header>
+<main>
+  <section>
+    <h2>Send money</h2>
+    <form id="sendForm">
+      <label for="customerId">Customer ID</label>
+      <input id="customerId" type="number" min="1" value="1" required>
+      <label for="recipientId">Recipient ID</label>
+      <input id="recipientId" type="number" min="1" value="1" required>
+      <label for="amount">Amount (USD, 10 to 1,000)</label>
+      <input id="amount" type="text" inputmode="decimal" value="120.00" required>
+      <p class="hint">Fee: 3% of the amount, minimum USD 2.00. Each click sends a new Idempotency-Key, so a double-click can't send twice.</p>
+      <button type="submit">Send transfer</button>
+    </form>
+    <div id="sendMsg" class="msg"></div>
+  </section>
+
+  <section>
+    <h2>Customer's transfers</h2>
+    <div class="row">
+      <div><label for="listCustomer">Customer ID</label><input id="listCustomer" type="number" min="1" value="1"></div>
+      <div><label for="listStatus">Status</label>
+        <select id="listStatus">
+          <option value="">All</option><option>PENDING</option><option>PAID</option><option>FAILED</option><option>CANCELLED</option>
+        </select></div>
+      <div style="flex:0"><button id="refresh" type="button">Show</button></div>
+    </div>
+    <div id="listMsg" class="msg"></div>
+    <div id="list" style="margin-top:12px"></div>
+  </section>
+</main>
+
+<script>
+  // Small helper: call the API and always return {ok, status, data}
+  async function api(method, path, body, headers = {}) {
+    const response = await fetch(path, {
+      method,
+      headers: body ? { "Content-Type": "application/json", ...headers } : headers,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    let data = null;
+    try { data = await response.json(); } catch (e) { /* empty body */ }
+    return { ok: response.ok, status: response.status, data };
+  }
+
+  function show(el, text, good) {
+    el.textContent = text;
+    el.className = "msg " + (good ? "good" : "bad");
+  }
+
+  async function checkHealth() {
+    const el = document.getElementById("health");
+    try {
+      const r = await api("GET", "/health");
+      el.textContent = r.ok ? "API and database OK" : "database unavailable";
+      el.className = r.ok ? "ok" : "down";
+    } catch (e) {
+      el.textContent = "API not reachable";
+      el.className = "down";
+    }
+  }
+
+  // Send a transfer
+  document.getElementById("sendForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = event.submitter;
+    button.disabled = true;
+    const customerId = Number(document.getElementById("customerId").value);
+    const body = {
+      customerId,
+      recipientId: Number(document.getElementById("recipientId").value),
+      amount: document.getElementById("amount").value.trim(),
+    };
+    const key = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
+    const r = await api("POST", "/transfers", body, { "Idempotency-Key": key });
+    const msg = document.getElementById("sendMsg");
+    if (r.ok) {
+      const t = r.data;
+      show(msg, `Transfer #${t.id} saved as ${t.status}: amount ${t.amount} + fee ${t.fee} = total ${t.total} USD`, true);
+      document.getElementById("listCustomer").value = customerId;
+      loadList();
+    } else {
+      show(msg, `Error ${r.status}: ${r.data ? r.data.error : "no response"}`, false);
+    }
+    button.disabled = false;
+  });
+
+  // List a customer's transfers, newest first
+  async function loadList() {
+    const id = document.getElementById("listCustomer").value;
+    const status = document.getElementById("listStatus").value;
+    const msg = document.getElementById("listMsg");
+    msg.className = "msg";
+    const r = await api("GET", `/customers/${id}/transfers` + (status ? `?status=${status}` : ""));
+    const list = document.getElementById("list");
+    if (!r.ok) { list.innerHTML = ""; show(msg, `Error ${r.status}: ${r.data.error}`, false); return; }
+    if (r.data.length === 0) { list.innerHTML = '<p class="empty">No transfers.</p>'; return; }
+    const rows = r.data.map((t) => `
+      <tr>
+        <td>#${t.id}</td>
+        <td>${new Date(t.createdAt).toLocaleString()}</td>
+        <td>to ${t.recipientId}</td>
+        <td class="num">${t.amount}</td>
+        <td class="num">${t.fee}</td>
+        <td class="num"><b>${t.total}</b></td>
+        <td><span class="status ${t.status}">${t.status}</span></td>
+        <td>${t.status === "PENDING" ? `<button class="small" data-cancel="${t.id}">Cancel</button>` : ""}</td>
+      </tr>`).join("");
+    list.innerHTML = `<table><thead><tr><th>ID</th><th>Created</th><th>Recipient</th>
+      <th class="num">Amount</th><th class="num">Fee</th><th class="num">Total</th><th>Status</th><th></th></tr></thead>
+      <tbody>${rows}</tbody></table>`;
+  }
+
+  // Cancel buttons in the table
+  document.getElementById("list").addEventListener("click", async (event) => {
+    const id = event.target.dataset.cancel;
+    if (!id) return;
+    const r = await api("PATCH", `/transfers/${id}/cancel`);
+    const msg = document.getElementById("listMsg");
+    if (r.ok) show(msg, `Transfer #${id} cancelled.`, true);
+    else show(msg, `Error ${r.status}: ${r.data.error}`, false);
+    loadList();
+  });
+
+  document.getElementById("refresh").addEventListener("click", loadList);
+  document.getElementById("listStatus").addEventListener("change", loadList);
+  checkHealth();
+  loadList();
+</script>
+</body>
+</html>

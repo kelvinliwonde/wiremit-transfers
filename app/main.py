@@ -1,12 +1,13 @@
 """Wiremit transfers API (FastAPI + PostgreSQL)."""
 
 from decimal import Decimal
+from pathlib import Path
 from typing import Optional
 
 import psycopg
 from fastapi import Depends, FastAPI, Header, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from app import db
@@ -81,6 +82,15 @@ def get_conn():
 
 
 # ---------- endpoints ----------
+
+WEB_PAGE = Path(__file__).parent / "static" / "index.html"
+
+
+@app.get("/", include_in_schema=False)
+def web_page():
+    """A small web page for creating, viewing and cancelling transfers (no internet needed)."""
+    return FileResponse(WEB_PAGE)
+
 
 @app.get("/health")
 def health():

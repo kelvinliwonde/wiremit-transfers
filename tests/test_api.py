@@ -139,3 +139,12 @@ def test_customer_without_transfers_gets_empty_list(client):
     response = client.get("/customers/4/transfers")
     assert response.status_code == 200
     assert response.json() == []
+
+
+# ---------- GET / (web page) ----------
+
+def test_web_page_is_served(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "text/html" in response.headers["content-type"]
+    assert "Send transfer" in response.text
