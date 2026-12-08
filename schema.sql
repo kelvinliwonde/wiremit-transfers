@@ -36,7 +36,11 @@ CREATE TABLE transfers (
                   CHECK (status IN ('PENDING', 'PAID', 'FAILED', 'CANCELLED')),
     created_at    TIMESTAMPTZ    NOT NULL DEFAULT now(),
     updated_at    TIMESTAMPTZ    NOT NULL DEFAULT now(),
+    -- optional key sent by the client; a retry with the same key returns the first transfer
+    idempotency_key TEXT CHECK (length(idempotency_key) BETWEEN 1 AND 100),
     CONSTRAINT total_is_amount_plus_fee CHECK (total = amount + fee),
+    -- one transfer per key per customer, so a retried request can never send money twice
+    CONSTRAINT one_transfer_per_idempotency_key UNIQUE (customer_id, idempotency_key),
     -- the recipient must belong to the same customer: the database itself enforces it
     CONSTRAINT recipient_belongs_to_customer
         FOREIGN KEY (recipient_id, customer_id) REFERENCES recipients (id, customer_id)

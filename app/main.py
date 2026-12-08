@@ -4,7 +4,7 @@ from decimal import Decimal
 from typing import Optional
 
 import psycopg
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, Header, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
@@ -93,11 +93,19 @@ def health():
 
 
 @app.post("/transfers", status_code=201)
-def create_transfer(body: TransferIn, conn=Depends(get_conn)):
+def create_transfer(
+    body: TransferIn,
+    idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
+    conn=Depends(get_conn),
+):
     try:
         amount = validate_amount(body.amount)
     except ValueError as exc:
         raise ApiError(400, str(exc)) from None
+    if idempotency_key is not None:
+        idempotency_key = idempotency_key.strip()
+        if not 1 <= len(idempotency_key) <= 100:
+            raise ApiError(400, "Idempotency-Key must be 1 to 100 characters")
 
     with conn.transaction():
         if conn.execute("SELECT 1 FROM customers WHERE id = %s", (body.customerId,)).fetchone() is None:
@@ -111,12 +119,26 @@ def create_transfer(body: TransferIn, conn=Depends(get_conn)):
             raise ApiError(400, f"recipient {body.recipientId} does not belong to customer {body.customerId}")
 
         fee = calculate_fee(amount)
+        # With a key, a second request with the same key inserts nothing (ON CONFLICT DO NOTHING),
+        # even if both arrive at the same moment: the unique constraint decides who wins.
         row = conn.execute(
-            """INSERT INTO transfers (customer_id, recipient_id, amount, fee, total, status)
-               VALUES (%s, %s, %s, %s, %s, 'PENDING')
+            """INSERT INTO transfers (customer_id, recipient_id, amount, fee, total, status, idempotency_key)
+               VALUES (%s, %s, %s, %s, %s, 'PENDING', %s)
+               ON CONFLICT (customer_id, idempotency_key) DO NOTHING
                RETURNING *""",
-            (body.customerId, body.recipientId, amount, fee, amount + fee),
+            (body.customerId, body.recipientId, amount, fee, amount + fee, idempotency_key),
         ).fetchone()
+        if row is None:
+            # The key was used before: return the first transfer instead of sending money twice
+            first = conn.execute(
+                "SELECT * FROM transfers WHERE customer_id = %s AND idempotency_key = %s",
+                (body.customerId, idempotency_key),
+            ).fetchone()
+            if first["recipient_id"] != body.recipientId or first["amount"] != amount:
+                raise ApiError(409, "this Idempotency-Key was already used for a different transfer")
+            return JSONResponse(
+                status_code=200, content=transfer_json(first), headers={"Idempotent-Replayed": "true"}
+            )
     return transfer_json(row)
 
 
