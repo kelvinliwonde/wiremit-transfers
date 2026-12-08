@@ -23,6 +23,7 @@ def _run_together(count, action):
 
 # ---------- Idempotency-Key on POST /transfers ----------
 
+
 def test_retry_with_same_key_returns_the_first_transfer(client):
     body = {"customerId": 1, "recipientId": 1, "amount": 120}
     headers = {"Idempotency-Key": "phone-123-order-1"}
@@ -64,17 +65,22 @@ def test_same_key_for_different_customers_are_separate(client):
 
 def test_without_a_key_every_request_is_a_new_transfer(client):
     body = {"customerId": 1, "recipientId": 1, "amount": 50}
-    assert client.post("/transfers", json=body).json()["id"] != client.post("/transfers", json=body).json()["id"]
+    assert (
+        client.post("/transfers", json=body).json()["id"] != client.post("/transfers", json=body).json()["id"]
+    )
 
 
 def test_empty_key_is_400(client):
     response = client.post(
-        "/transfers", json={"customerId": 1, "recipientId": 1, "amount": 50}, headers={"Idempotency-Key": "  "}
+        "/transfers",
+        json={"customerId": 1, "recipientId": 1, "amount": 50},
+        headers={"Idempotency-Key": "  "},
     )
     assert response.status_code == 400
 
 
 # ---------- requests at the same moment ----------
+
 
 def test_simultaneous_retries_with_one_key_create_one_transfer(client):
     body = {"customerId": 2, "recipientId": 3, "amount": 75}

@@ -3,8 +3,8 @@ recipient 3, customer 4 has never sent a transfer. Transfer 2 is PENDING, transf
 
 from app import db
 
-
 # ---------- GET /health ----------
+
 
 def test_health_ok(client):
     response = client.get("/health")
@@ -20,6 +20,7 @@ def test_health_reports_database_down(client, monkeypatch):
 
 
 # ---------- POST /transfers ----------
+
 
 def test_create_transfer(client):
     response = client.post("/transfers", json={"customerId": 1, "recipientId": 1, "amount": 120})
@@ -86,12 +87,14 @@ def test_invalid_input_saves_nothing(client):
 
 # ---------- GET /transfers/{id} ----------
 
+
 def test_get_unknown_transfer_is_404(client):
     response = client.get("/transfers/99999")
     assert response.status_code == 404
 
 
 # ---------- PATCH /transfers/{id}/cancel ----------
+
 
 def test_cancel_pending_transfer_then_cancel_again_is_409(client):
     first = client.patch("/transfers/2/cancel")
@@ -113,6 +116,7 @@ def test_cancel_unknown_transfer_is_404(client):
 
 
 # ---------- GET /customers/{id}/transfers ----------
+
 
 def test_list_is_newest_first(client):
     transfers = client.get("/customers/1/transfers").json()
@@ -142,6 +146,7 @@ def test_customer_without_transfers_gets_empty_list(client):
 
 
 # ---------- GET / (web page) ----------
+
 
 def test_web_page_is_served(client):
     response = client.get("/")

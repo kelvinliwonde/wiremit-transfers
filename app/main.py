@@ -2,7 +2,6 @@
 
 from decimal import Decimal
 from pathlib import Path
-from typing import Optional
 
 import psycopg
 from fastapi import Depends, FastAPI, Header, Request
@@ -19,6 +18,7 @@ app = FastAPI(title="Wiremit Transfers API", version="1.0.0")
 
 
 # ---------- errors: always JSON {"error": "..."} with the right status code ----------
+
 
 class ApiError(Exception):
     def __init__(self, status_code: int, message: str):
@@ -42,6 +42,7 @@ def validation_error_handler(_: Request, exc: RequestValidationError):
 
 
 # ---------- request body and response shape ----------
+
 
 class TransferIn(BaseModel):
     model_config = ConfigDict(extra="forbid")  # unknown fields are refused, not silently ignored
@@ -105,7 +106,7 @@ def health():
 @app.post("/transfers", status_code=201)
 def create_transfer(
     body: TransferIn,
-    idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     conn=Depends(get_conn),
 ):
     try:
@@ -180,7 +181,7 @@ def cancel_transfer(transfer_id: int, conn=Depends(get_conn)):
 
 
 @app.get("/customers/{customer_id}/transfers")
-def list_customer_transfers(customer_id: int, status: Optional[str] = None, conn=Depends(get_conn)):
+def list_customer_transfers(customer_id: int, status: str | None = None, conn=Depends(get_conn)):
     if status is not None:
         status = status.upper()
         if status not in STATUSES:

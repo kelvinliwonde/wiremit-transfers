@@ -11,7 +11,7 @@ from app.fees import calculate_fee, calculate_total
     [
         ("10.00", "2.00"),
         ("50.00", "2.00"),
-        ("66.67", "2.00"),   # 3% is 2.0001, rounds to 2.00, which equals the minimum
+        ("66.67", "2.00"),  # 3% is 2.0001, rounds to 2.00, which equals the minimum
         ("100.00", "3.00"),
         ("1000.00", "30.00"),
     ],
@@ -21,17 +21,17 @@ def test_fee_matches_the_brief(amount, expected_fee):
 
 
 def test_fee_keeps_cents_instead_of_rounding_to_whole_dollars():
-    assert calculate_fee("120.00") == Decimal("3.60")   # the old code returned 4
+    assert calculate_fee("120.00") == Decimal("3.60")  # the old code returned 4
     assert calculate_fee("450.00") == Decimal("13.50")
 
 
 def test_fee_rounds_half_up_to_the_cent():
-    assert calculate_fee("100.50") == Decimal("3.02")   # 3.015 -> 3.02
+    assert calculate_fee("100.50") == Decimal("3.02")  # 3.015 -> 3.02
 
 
 def test_minimum_fee_applies_just_below_the_break_even_amount():
     assert calculate_fee("66.66") == Decimal("2.00")
-    assert calculate_fee("66.84") == Decimal("2.01")    # 2.0052 -> 2.01, above the minimum
+    assert calculate_fee("66.84") == Decimal("2.01")  # 2.0052 -> 2.01, above the minimum
 
 
 def test_numbers_and_strings_give_the_same_fee():

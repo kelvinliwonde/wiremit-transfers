@@ -1,0 +1,12 @@
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+# E/W: style, F: real mistakes (unused imports, undefined names), I: import order,
+# B: common bugs, UP: modern Python syntax
+select = ["E", "W", "F", "I", "B", "UP"]
+ignore = ["B008"]  # FastAPI's Depends()/Header() in default arguments is the normal pattern
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
